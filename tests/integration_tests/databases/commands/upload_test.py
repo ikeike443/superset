@@ -146,6 +146,58 @@ def test_csv_upload_dataset():
     assert user_is_editor(security_manager.find_user("admin"), dataset)
 
 
+@only_postgresql
+@pytest.mark.usefixtures("setup_csv_upload_with_context")
+def test_csv_upload_blank_schema_resolves_to_default_no_duplicate():
+    """Regression test for issue #8.
+
+    Uploading with a blank schema and then re-uploading the same table with
+    the database's default schema stated explicitly (``public`` on
+    PostgreSQL) must not register two datasets for one physical table. The
+    blank schema is resolved to the default up front so both uploads target
+    the same dataset.
+    """
+    admin_user = security_manager.find_user(username="admin")
+    upload_database = get_upload_db()
+
+    def _datasets():
+        return (
+            db.session.query(SqlaTable)
+            .filter_by(database_id=upload_database.id, table_name=CSV_UPLOAD_TABLE)
+            .all()
+        )
+
+    with override_user(admin_user):
+        # First upload: schema left blank -> resolved to the default schema.
+        UploadCommand(
+            upload_database.id,
+            CSV_UPLOAD_TABLE,
+            create_csv_file(CSV_FILE_1),
+            None,
+            CSVReader({}),
+        ).run()
+
+        datasets = _datasets()
+        assert len(datasets) == 1
+        # Blank schema was resolved to the PostgreSQL default rather than
+        # being stored as NULL or the literal string "undefined".
+        assert datasets[0].schema == "public"
+
+        # Second upload: same table, default schema stated explicitly.
+        UploadCommand(
+            upload_database.id,
+            CSV_UPLOAD_TABLE,
+            create_csv_file(CSV_FILE_1),
+            "public",
+            CSVReader({"already_exists": "replace"}),
+        ).run()
+
+    # Still exactly one dataset for the single physical table.
+    datasets = _datasets()
+    assert len(datasets) == 1
+    assert datasets[0].schema == "public"
+
+
 @pytest.mark.usefixtures("setup_csv_upload_with_context")
 def test_csv_upload_with_index():
     admin_user = security_manager.find_user(username="admin")
