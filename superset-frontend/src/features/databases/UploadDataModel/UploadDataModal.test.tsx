@@ -509,6 +509,35 @@ describe('UploadDataModal - Form Submission', () => {
     return fetchMock.callHistory.calls('glob:*api/v1/database/1/upload/')[0];
   };
 
+  // Helper that fills out the form without selecting a schema
+  const fillFormNoSchema = async (fileName: string) => {
+    const selectButton = screen.getByRole('button', { name: 'Select' });
+    await userEvent.click(selectButton);
+
+    const file = new File(['test'], fileName, { type: 'text/csv' });
+    const inputElement = screen.getByTestId('model-file-input');
+    fireEvent.change(inputElement, { target: { files: [file] } });
+
+    const selectDatabase = screen.getByRole('combobox', {
+      name: /select a database/i,
+    });
+    await userEvent.click(selectDatabase);
+    await waitFor(() => screen.getByText('database1'));
+    await userEvent.click(screen.getByText('database1'));
+
+    const inputTableName = screen.getByRole('textbox', { name: /table name/i });
+    await userEvent.type(inputTableName, 'table1');
+
+    const uploadButton = screen.getByRole('button', { name: 'Upload' });
+    await userEvent.click(uploadButton);
+
+    await waitFor(
+      () => fetchMock.callHistory.called('glob:*api/v1/database/1/upload/'),
+      { timeout: 10000 },
+    );
+    return fetchMock.callHistory.calls('glob:*api/v1/database/1/upload/')[0];
+  };
+
   test('CSV form submission', async () => {
     render(<UploadDataModal {...csvProps} />, { useRedux: true });
 
@@ -519,6 +548,18 @@ describe('UploadDataModal - Form Submission', () => {
     expect(formData.get('table_name')).toBe('table1');
     expect(formData.get('schema')).toBe('public');
     expect((formData.get('file') as File).name).toBe('test.csv');
+  }, 60000);
+
+  test('CSV form submission omits schema when none selected', async () => {
+    render(<UploadDataModal {...csvProps} />, { useRedux: true });
+
+    const { options } = await fillFormNoSchema('test.csv');
+    const formData = options?.body as FormData;
+
+    // No schema selected: the field must be absent, not the literal
+    // string "undefined" (which would create an invalid/duplicate dataset).
+    expect(formData.get('schema')).toBeNull();
+    expect(formData.get('table_name')).toBe('table1');
   }, 60000);
 
   test('Excel form submission', async () => {
