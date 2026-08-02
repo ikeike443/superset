@@ -99,7 +99,7 @@ const ExcelSpecificFields = [
 
 const ColumnarSpecificFields: string[] = [];
 
-const NonNullFields = ['rows_to_read', 'index_column'];
+const NonNullFields = ['rows_to_read', 'index_column', 'schema'];
 
 const AllSpecificFields = [
   ...CSVSpecificFields,

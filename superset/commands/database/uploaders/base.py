@@ -162,6 +162,8 @@ class UploadCommand(BaseCommand):
         if not self._model:
             return
 
+        self._resolve_schema()
+
         self._table_name, self._schema = (
             self._model.db_engine_spec.normalize_table_name_for_upload(
                 self._table_name, self._schema
@@ -223,6 +225,27 @@ class UploadCommand(BaseCommand):
             db.session.add(sqla_table)
 
         sqla_table.fetch_metadata()
+
+    def _resolve_schema(self) -> None:
+        """
+        Resolve a blank schema to the database's default schema.
+
+        When the schema is left empty on upload, the dataset lookup and the
+        created ``SqlaTable`` both used ``None``. A later upload of the same
+        table with the default schema stated explicitly (e.g. ``public``)
+        would then not match the ``None`` row, so two datasets ended up
+        registered for what is physically one table. Resolving a blank schema
+        to the database default up front keeps both paths equivalent and
+        avoids the duplicate registration.
+        """
+        if not self._model:
+            return
+        if self._schema:
+            self._schema = self._schema.strip() or None
+        if self._schema:
+            return
+        catalog = self._model.get_default_catalog()
+        self._schema = self._model.get_default_schema(catalog)
 
     @staticmethod
     def _file_size_bytes(file: Any) -> Optional[int]:

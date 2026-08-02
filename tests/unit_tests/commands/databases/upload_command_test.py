@@ -208,6 +208,93 @@ def test_run_blocks_upload_over_soft_deleted_twin(
     reader.read.assert_not_called()
 
 
+def test_resolve_schema_blank_uses_database_default(
+    app_context: None, mocker: MockerFixture
+) -> None:
+    """A blank schema is resolved to the database's default schema so the
+    dataset lookup and creation match a later upload that states the default
+    schema explicitly (avoiding a duplicate dataset for one physical table)."""
+    model = mocker.MagicMock()
+    model.get_default_catalog.return_value = None
+    model.get_default_schema.return_value = "public"
+
+    for blank in ("", "   ", None):
+        command = UploadCommand(
+            model_id=1,
+            table_name="t",
+            file=_file(b"x"),
+            schema=blank,
+            reader=MagicMock(),
+        )
+        command._model = model
+        command._resolve_schema()
+        assert command._schema == "public"
+
+    model.get_default_schema.assert_called_with(None)
+
+
+def test_resolve_schema_keeps_explicit_schema(
+    app_context: None, mocker: MockerFixture
+) -> None:
+    """An explicitly provided schema is preserved and the database default is
+    not consulted."""
+    model = mocker.MagicMock()
+    command = UploadCommand(
+        model_id=1,
+        table_name="t",
+        file=_file(b"x"),
+        schema="  analytics  ",
+        reader=MagicMock(),
+    )
+    command._model = model
+    command._resolve_schema()
+    assert command._schema == "analytics"
+    model.get_default_schema.assert_not_called()
+
+
+def test_run_resolves_blank_schema_to_default(
+    app_context: None, mocker: MockerFixture
+) -> None:
+    """End to end: a blank schema flows through ``run()`` as the database
+    default, so both the dataset lookup and the created table use it."""
+    model = _stub_run_environment(mocker)
+    # echo the (already resolved) schema back through normalization
+    model.db_engine_spec.normalize_table_name_for_upload.side_effect = (
+        lambda table_name, schema_name: (table_name, schema_name)
+    )
+    model.get_default_catalog.return_value = None
+    model.get_default_schema.return_value = "public"
+    db_mock = mocker.patch(
+        "superset.commands.database.uploaders.base.db", new=mocker.MagicMock()
+    )
+    db_mock.session.query.return_value.filter_by.return_value.one_or_none.return_value = None  # noqa: E501
+    mocker.patch(
+        "superset.daos.dataset.DatasetDAO.find_soft_deleted_logical_duplicate",
+        return_value=None,
+    )
+    sqla_table_cls = mocker.patch(
+        "superset.commands.database.uploaders.base.SqlaTable",
+        return_value=MagicMock(),
+    )
+    user = MagicMock()
+    user.id = 1
+    mocker.patch(
+        "superset.commands.database.uploaders.base.get_user",
+        return_value=user,
+    )
+    mocker.patch("superset.subjects.utils.get_user_subject", return_value=None)
+
+    reader = MagicMock()
+    command = UploadCommand(
+        model_id=1, table_name="t", file=_file(b"x"), schema="", reader=reader
+    )
+    command.run()
+
+    _, lookup_kwargs = db_mock.session.query.return_value.filter_by.call_args
+    assert lookup_kwargs["schema"] == "public"
+    assert sqla_table_cls.call_args.kwargs["schema"] == "public"
+
+
 def test_run_proceeds_when_no_soft_deleted_twin(
     app_context: None, mocker: MockerFixture
 ) -> None:
