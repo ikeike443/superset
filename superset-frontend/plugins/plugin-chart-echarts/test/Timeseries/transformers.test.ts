@@ -26,7 +26,10 @@ import { supersetTheme } from '@apache-superset/core/theme';
 import type { SeriesOption } from 'echarts';
 import type { ScatterSeriesOption } from 'echarts/charts';
 import { EchartsTimeseriesSeriesType } from '../../src';
-import { TIMESERIES_CONSTANTS } from '../../src/constants';
+import {
+  TIMEGRAIN_TO_TIMESTAMP,
+  TIMESERIES_CONSTANTS,
+} from '../../src/constants';
 import {
   LegendOrientation,
   EchartsTimeseriesChartProps,
@@ -393,6 +396,30 @@ test('last x-axis date is visible and not cut off when rotated 45°', () => {
   expect(xAxis.axisLabel.hideOverlap).toBe(false);
   expect(xAxis.axisLabel.rotate).toBe(45);
   expect(grid.right).toBeGreaterThan(TIMESERIES_CONSTANTS.gridOffsetRight);
+});
+
+test('x-axis label interval "All" shows every time grain label', () => {
+  const result = transformProps(
+    buildTimeseriesChartProps({ xAxisLabelInterval: '0' }),
+  );
+  const { xAxis } = result.echartOptions as Record<string, any>;
+
+  expect(xAxis.axisLabel.interval).toBe(0);
+  // Labels must not be dropped by ECharts' overlap detection
+  expect(xAxis.axisLabel.hideOverlap).toBe(false);
+  // Time axes ignore axisLabel.interval, so ticks are pinned to the grain
+  expect(xAxis.maxInterval).toBe(TIMEGRAIN_TO_TIMESTAMP[TimeGranularity.MONTH]);
+});
+
+test('x-axis label interval "Auto" leaves tick spacing to ECharts', () => {
+  const result = transformProps(
+    buildTimeseriesChartProps({ xAxisLabelInterval: 'auto' }),
+  );
+  const { xAxis } = result.echartOptions as Record<string, any>;
+
+  expect(xAxis.axisLabel.interval).toBe('auto');
+  expect(xAxis.axisLabel.hideOverlap).toBe(true);
+  expect(xAxis.maxInterval).toBeUndefined();
 });
 
 test('no phantom date label appears at the axis boundary', () => {

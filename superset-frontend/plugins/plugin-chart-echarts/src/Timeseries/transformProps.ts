@@ -1080,6 +1080,14 @@ export default function transformProps(
       })()
     : xAxisFormatter;
 
+  // ECharts only honours `axisLabel.interval` on category axes: a time axis
+  // derives its ticks from the axis scale, so "All" is ignored there and
+  // hideOverlap drops labels on top of that. Pin the tick spacing to the time
+  // grain and keep every label visible instead.
+  const showAllXAxisLabels =
+    xAxisLabelInterval === 0 || xAxisLabelInterval === '0';
+  const pinTicksToTimeGrain = forceMaxInterval || showAllXAxisLabels;
+
   let xAxis: any = {
     type: xAxisType,
     name: xAxisTitle,
@@ -1096,10 +1104,12 @@ export default function transformProps(
       // At 0° rotation, keep hideOverlap to prevent long labels
       // from overlapping each other, with showMaxLabel to ensure
       // the last data point label stays visible (#37181).
-      hideOverlap: !(xAxisType === AxisType.Time && xAxisLabelRotation !== 0),
+      hideOverlap:
+        !showAllXAxisLabels &&
+        !(xAxisType === AxisType.Time && xAxisLabelRotation !== 0),
       formatter: deduplicatedFormatter,
       rotate: xAxisLabelRotation,
-      interval: xAxisLabelInterval,
+      interval: showAllXAxisLabels ? 0 : xAxisLabelInterval,
       // Force the boundary labels on non-rotated time axes so the first
       // and last dates stay visible: hideOverlap can hide the last label,
       // and a min date that falls between "nice" ticks otherwise renders
@@ -1120,7 +1130,7 @@ export default function transformProps(
           ] ?? 0)
         : 0,
     maxInterval:
-      xAxisType === AxisType.Time && resolvedTimeGrain && forceMaxInterval
+      xAxisType === AxisType.Time && resolvedTimeGrain && pinTicksToTimeGrain
         ? TIMEGRAIN_TO_TIMESTAMP[
             resolvedTimeGrain as keyof typeof TIMEGRAIN_TO_TIMESTAMP
           ]

@@ -755,6 +755,14 @@ export default function transformProps(
   const { setDataMask = () => {}, onContextMenu } = hooks;
   const alignTicks = yAxisIndex !== yAxisIndexB;
 
+  // ECharts only honours `axisLabel.interval` on category axes: a time axis
+  // derives its ticks from the axis scale, so "All" is ignored there and
+  // hideOverlap drops labels on top of that. Pin the tick spacing to the time
+  // grain and keep every label visible instead.
+  const showAllXAxisLabels =
+    xAxisLabelInterval === 0 || xAxisLabelInterval === '0';
+  const pinTicksToTimeGrain = forceMaxInterval || showAllXAxisLabels;
+
   const echartOptions: EChartsCoreOption = {
     useUTC: true,
     grid: {
@@ -767,10 +775,12 @@ export default function transformProps(
       nameGap: convertInteger(xAxisTitleMargin),
       nameLocation: 'middle',
       axisLabel: {
-        hideOverlap: !(xAxisType === AxisType.Time && xAxisLabelRotation !== 0),
+        hideOverlap:
+          !showAllXAxisLabels &&
+          !(xAxisType === AxisType.Time && xAxisLabelRotation !== 0),
         formatter: deduplicatedFormatter,
         rotate: xAxisLabelRotation,
-        interval: xAxisLabelInterval,
+        interval: showAllXAxisLabels ? 0 : xAxisLabelInterval,
         ...(showMaxLabel && {
           showMaxLabel: true,
           alignMaxLabel: 'right',
@@ -786,7 +796,7 @@ export default function transformProps(
             ] ?? 0)
           : 0,
       maxInterval:
-        xAxisType === AxisType.Time && resolvedTimeGrain && forceMaxInterval
+        xAxisType === AxisType.Time && resolvedTimeGrain && pinTicksToTimeGrain
           ? TIMEGRAIN_TO_TIMESTAMP[
               resolvedTimeGrain as keyof typeof TIMEGRAIN_TO_TIMESTAMP
             ]
