@@ -1983,3 +1983,79 @@ test('tooltip time grain wiring: chart-level time grain drives the tooltip when 
   expect(result).toContain('2021');
   expect(result).not.toContain('2021-01-07');
 });
+
+test('X axis label interval "All" pins the time axis ticks to the time grain', () => {
+  // Issue #6: on a Time axis ECharts picks its own tick interval, so the
+  // "All" interval alone still renders only every n-th label.
+  const ts1 = 1745784000000;
+  const ts2 = 1745870400000;
+  const chartProps = createTestChartProps({
+    formData: {
+      metrics: ['metric'],
+      granularity_sqla: 'ds',
+      x_axis: '__timestamp',
+      timeGrainSqla: TimeGranularity.DAY,
+      xAxisLabelInterval: '0',
+    },
+    queriesData: [
+      createTestQueryData(
+        [
+          { __timestamp: ts1, metric: 10 },
+          { __timestamp: ts2, metric: 20 },
+        ],
+        {
+          colnames: ['__timestamp', 'metric'],
+          coltypes: [GenericDataType.Temporal, GenericDataType.Numeric],
+        },
+      ),
+    ],
+  });
+
+  const { echartOptions } = transformProps(chartProps);
+  const xAxis = echartOptions.xAxis as {
+    type: string;
+    maxInterval?: number;
+    axisLabel: { interval: number | string; hideOverlap: boolean };
+  };
+
+  expect(xAxis.type).toBe(AxisType.Time);
+  expect(xAxis.axisLabel.interval).toBe(0);
+  expect(xAxis.axisLabel.hideOverlap).toBe(false);
+  expect(xAxis.maxInterval).toBe(24 * 60 * 60 * 1000);
+});
+
+test('X axis label interval "Auto" leaves the time axis ticks to ECharts', () => {
+  const ts1 = 1745784000000;
+  const ts2 = 1745870400000;
+  const chartProps = createTestChartProps({
+    formData: {
+      metrics: ['metric'],
+      granularity_sqla: 'ds',
+      x_axis: '__timestamp',
+      timeGrainSqla: TimeGranularity.DAY,
+      xAxisLabelInterval: 'auto',
+    },
+    queriesData: [
+      createTestQueryData(
+        [
+          { __timestamp: ts1, metric: 10 },
+          { __timestamp: ts2, metric: 20 },
+        ],
+        {
+          colnames: ['__timestamp', 'metric'],
+          coltypes: [GenericDataType.Temporal, GenericDataType.Numeric],
+        },
+      ),
+    ],
+  });
+
+  const { echartOptions } = transformProps(chartProps);
+  const xAxis = echartOptions.xAxis as {
+    maxInterval?: number;
+    axisLabel: { interval: number | string; hideOverlap: boolean };
+  };
+
+  expect(xAxis.axisLabel.interval).toBe('auto');
+  expect(xAxis.axisLabel.hideOverlap).toBe(true);
+  expect(xAxis.maxInterval).toBeUndefined();
+});

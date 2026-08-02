@@ -98,6 +98,10 @@ import {
 import { TIMEGRAIN_TO_TIMESTAMP, TIMESERIES_CONSTANTS } from '../constants';
 import { getDefaultTooltip } from '../utils/tooltip';
 import {
+  normalizeAxisLabelInterval,
+  showAllAxisLabels,
+} from '../utils/axisLabelInterval';
+import {
   getTooltipTimeFormatter,
   getXAxisFormatter,
   getYAxisFormatter,
@@ -650,6 +654,9 @@ export default function transformProps(
       ? getXAxisFormatter(xAxisTimeFormat, resolvedTimeGrain)
       : String;
 
+  // On a time axis ECharts decides the tick interval itself, so asking for
+  // "All" labels also requires pinning the tick interval to the time grain.
+  const showAllLabels = showAllAxisLabels(xAxisLabelInterval);
   const showMaxLabel =
     xAxisType === AxisType.Time &&
     xAxisLabelRotation === 0 &&
@@ -767,10 +774,12 @@ export default function transformProps(
       nameGap: convertInteger(xAxisTitleMargin),
       nameLocation: 'middle',
       axisLabel: {
-        hideOverlap: !(xAxisType === AxisType.Time && xAxisLabelRotation !== 0),
+        hideOverlap:
+          !showAllLabels &&
+          !(xAxisType === AxisType.Time && xAxisLabelRotation !== 0),
         formatter: deduplicatedFormatter,
         rotate: xAxisLabelRotation,
-        interval: xAxisLabelInterval,
+        interval: normalizeAxisLabelInterval(xAxisLabelInterval),
         ...(showMaxLabel && {
           showMaxLabel: true,
           alignMaxLabel: 'right',
@@ -786,7 +795,9 @@ export default function transformProps(
             ] ?? 0)
           : 0,
       maxInterval:
-        xAxisType === AxisType.Time && resolvedTimeGrain && forceMaxInterval
+        xAxisType === AxisType.Time &&
+        resolvedTimeGrain &&
+        (forceMaxInterval || showAllLabels)
           ? TIMEGRAIN_TO_TIMESTAMP[
               resolvedTimeGrain as keyof typeof TIMEGRAIN_TO_TIMESTAMP
             ]

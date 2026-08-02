@@ -118,6 +118,10 @@ import {
 } from '../constants';
 import { getDefaultTooltip } from '../utils/tooltip';
 import {
+  normalizeAxisLabelInterval,
+  showAllAxisLabels,
+} from '../utils/axisLabelInterval';
+import {
   getPercentFormatter,
   getTooltipTimeFormatter,
   getXAxisFormatter,
@@ -1040,6 +1044,9 @@ export default function transformProps(
   // boundary that formats identically to the last data-point tick (e.g.
   // "2005" appears twice with Year grain). Wrap the formatter to suppress
   // consecutive duplicate labels.
+  // On a time axis ECharts decides the tick interval itself, so asking for
+  // "All" labels also requires pinning the tick interval to the time grain.
+  const showAllLabels = showAllAxisLabels(xAxisLabelInterval);
   const showMaxLabel =
     xAxisType === AxisType.Time &&
     xAxisLabelRotation === 0 &&
@@ -1096,10 +1103,12 @@ export default function transformProps(
       // At 0° rotation, keep hideOverlap to prevent long labels
       // from overlapping each other, with showMaxLabel to ensure
       // the last data point label stays visible (#37181).
-      hideOverlap: !(xAxisType === AxisType.Time && xAxisLabelRotation !== 0),
+      hideOverlap:
+        !showAllLabels &&
+        !(xAxisType === AxisType.Time && xAxisLabelRotation !== 0),
       formatter: deduplicatedFormatter,
       rotate: xAxisLabelRotation,
-      interval: xAxisLabelInterval,
+      interval: normalizeAxisLabelInterval(xAxisLabelInterval),
       // Force the boundary labels on non-rotated time axes so the first
       // and last dates stay visible: hideOverlap can hide the last label,
       // and a min date that falls between "nice" ticks otherwise renders
@@ -1120,7 +1129,9 @@ export default function transformProps(
           ] ?? 0)
         : 0,
     maxInterval:
-      xAxisType === AxisType.Time && resolvedTimeGrain && forceMaxInterval
+      xAxisType === AxisType.Time &&
+      resolvedTimeGrain &&
+      (forceMaxInterval || showAllLabels)
         ? TIMEGRAIN_TO_TIMESTAMP[
             resolvedTimeGrain as keyof typeof TIMEGRAIN_TO_TIMESTAMP
           ]
